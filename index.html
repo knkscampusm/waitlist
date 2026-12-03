@@ -1462,6 +1462,7 @@ function renderStatusOptions() {
     });
     ul.appendChild(li);
   });
+  document.getElementById('btn-next-status').textContent = noticeConfig.winterSchoolEnabled ? '제출' : '다음';
 }
 
 // ====== Firestore에서 학생/안내문 정보 로드 후 초기화 ======
@@ -1534,6 +1535,14 @@ function renderStatusOptions() {
       // 완전 잠금 (대기연장/취소 확정, 또는 입소+수업신청 모두 확정)
       document.getElementById('loading').classList.remove('show');
       showDone(student.status, true);
+      document.getElementById('app-root').style.display = 'block';
+      return;
+    }
+
+    // 윈터스쿨 모드: 관리자가 확정(잠금)하지 않았어도, 이미 한 번 제출한 경우 재접속 시 제출완료 화면만 표시 (재응답 불가)
+    if (noticeConfig.winterSchoolEnabled && student.status) {
+      document.getElementById('loading').classList.remove('show');
+      showDone(student.status);
       document.getElementById('app-root').style.display = 'block';
       return;
     }
