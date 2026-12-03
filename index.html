@@ -1277,6 +1277,26 @@ document.getElementById('main-form').addEventListener('submit', async (e) => {
   db.collection('waitlist_students').doc(studentId).set(payload, { merge: true }).catch(() => {});
 });
 
+async function submitWinterEnroll() {
+  const studentId = document.getElementById('student-id').value.trim();
+  const studentName = document.getElementById('student-name').value.trim();
+  const fixedDate = noticeConfig.winterSchoolMoveInDate || '';
+  showDone('enroll');
+  const notif = buildStatusNotifyPrefix('enroll', fixedDate);
+  if (notif.send) {
+    notifyJandi(`${notif.prefix}${studentName}(${studentId}) - 입소 희망 (윈터스쿨, 희망일: ${fixedDate || '-'})`);
+  }
+  try {
+    const historyEntry = { status: 'enroll', desiredDate: fixedDate || null, submittedAt: new Date().toISOString() };
+    await db.collection('waitlist_students').doc(studentId).set({
+      status: 'enroll',
+      desiredDate: fixedDate,
+      statusSubmittedAt: firebase.firestore.FieldValue.serverTimestamp(),
+      statusHistory: firebase.firestore.FieldValue.arrayUnion(historyEntry),
+    }, { merge: true });
+  } catch (err) { /* 화면은 이미 완료 표시됨 */ }
+}
+
 async function submitStatusOnly(status) {
   const studentId = document.getElementById('student-id').value.trim();
   const studentName = document.getElementById('student-name').value.trim();
@@ -1307,14 +1327,24 @@ function showDone(status, locked) {
     const label = STATUS_DONE_LABEL[status] || '응답';
     descEl.innerHTML = `${label} 내용으로 확정되어 더 이상 변경하실 수 없습니다.<br>변경이 필요한 경우 행정실에 문의해 주세요.`;
   } else if (status === 'enroll') {
-    titleEl.textContent = '✅ 신청이 완료되었습니다';
-    descEl.innerHTML = '입소 및 수업 신청이 정상적으로 접수되었습니다.<br>희망하신 입소 일자에 따라 교습비를 별도 안내드릴 예정입니다.<br>변경이 필요한 경우 행정실에 문의해 주세요.';
+    if (noticeConfig.winterSchoolEnabled) {
+      titleEl.textContent = '✅ 입소 신청이 접수되었습니다';
+      descEl.innerHTML = '납부 안내는 별도 문자 안내드리겠습니다. 감사합니다.';
+    } else {
+      titleEl.textContent = '✅ 신청이 완료되었습니다';
+      descEl.innerHTML = '입소 및 수업 신청이 정상적으로 접수되었습니다.<br>희망하신 입소 일자에 따라 교습비를 별도 안내드릴 예정입니다.<br>변경이 필요한 경우 행정실에 문의해 주세요.';
+    }
   } else if (status === 'extend') {
     titleEl.textContent = '✅ 접수되었습니다';
     descEl.innerHTML = '대기 연장 신청이 정상적으로 접수되었습니다.<br>추후 입소 가능 시 별도로 안내드리겠습니다.';
   } else {
-    titleEl.textContent = '✅ 접수되었습니다';
-    descEl.innerHTML = '대기 취소 처리되었습니다.<br>문의사항은 행정실로 연락해 주세요.';
+    if (noticeConfig.winterSchoolEnabled) {
+      titleEl.textContent = '✅ 대기 취소 처리되었습니다';
+      descEl.innerHTML = '';
+    } else {
+      titleEl.textContent = '✅ 접수되었습니다';
+      descEl.innerHTML = '대기 취소 처리되었습니다.<br>문의사항은 행정실로 연락해 주세요.';
+    }
   }
   document.getElementById('done-screen').style.display = 'block';
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1420,7 +1450,7 @@ function renderStatusOptions() {
     { value: 'enroll', label: noticeConfig.enrollLabel || '입소를 희망합니다.' },
     { value: 'extend', label: noticeConfig.extendLabel || '현재는 입소를 희망하지 않으며, 대기를 연장합니다.' },
     { value: 'cancel', label: noticeConfig.cancelLabel || '입소를 희망하지 않으며, 대기를 취소합니다.' },
-  ];
+  ].filter(opt => !(noticeConfig.winterSchoolEnabled && opt.value === 'extend'));
   opts.forEach((opt, i) => {
     const li = document.createElement('li');
     li.className = 'option-item';
@@ -1488,7 +1518,7 @@ function renderStatusOptions() {
     isFullScholarship = /전액.*장학/.test(student.admissionType || '');
 
     if (student.statusLocked) {
-      if (student.status === 'enroll' && !student.classLocked) {
+      if (student.status === 'enroll' && !student.classLocked && !noticeConfig.winterSchoolEnabled) {
         // 입소여부/희망일은 확정되었지만 수업신청은 아직 가능
         desiredDate = student.desiredDate || '';
         if (desiredDate) document.getElementById('desired-date').value = desiredDate;
@@ -1537,6 +1567,10 @@ document.getElementById('btn-next-status').addEventListener('click', () => {
   document.getElementById('err-status').style.display = 'none';
   waitlistStatus = checked.value;
   if (waitlistStatus === 'enroll') {
+    if (noticeConfig.winterSchoolEnabled) {
+      submitWinterEnroll();
+      return;
+    }
     flowOrder = ['0', 'date', 'classchoice', '1', '2', '3', '4'];
     showSectionById('date');
   } else {
