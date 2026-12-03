@@ -1329,7 +1329,7 @@ function showDone(status, locked) {
   } else if (status === 'enroll') {
     if (noticeConfig.winterSchoolEnabled) {
       titleEl.textContent = '✅ 입소 신청이 접수되었습니다';
-      descEl.innerHTML = '윈터스쿨 입소 신청이 정상적으로 접수되었습니다.<br>납부 안내는 추후 별도 문자로 안내드리겠습니다.<br>기타 문의사항이 있으신 경우 행정실로 연락해 주세요.<br>감사합니다.';
+      descEl.innerHTML = '윈터스쿨 입소 신청이 정상적으로 접수되었습니다.<br>납부 안내는 추후 별도 문자로 안내드리겠습니다.<br>(평일 09:00~16:00에 안내)<br><br>감사합니다.<br><br>강남대성기숙 의대관<br>031-8010-0010';
     } else {
       titleEl.textContent = '✅ 신청이 완료되었습니다';
       descEl.innerHTML = '입소 및 수업 신청이 정상적으로 접수되었습니다.<br>희망하신 입소 일자에 따라 교습비를 별도 안내드릴 예정입니다.<br>변경이 필요한 경우 행정실에 문의해 주세요.';
@@ -1340,7 +1340,7 @@ function showDone(status, locked) {
   } else {
     if (noticeConfig.winterSchoolEnabled) {
       titleEl.textContent = '✅ 대기 취소 처리되었습니다';
-      descEl.innerHTML = '대기 취소 신청이 정상적으로 처리되었습니다.<br>기타 문의사항이 있으신 경우 행정실로 연락해 주세요.';
+      descEl.innerHTML = '대기 취소 신청이 정상적으로 처리되었습니다.<br>감사합니다.<br><br><span style="font-size:12px;color:#999;">다시 대기 희망하시는 경우, 새로 대기 접수해주셔야합니다.</span><br><br>강남대성기숙 의대관<br>031-8010-0010';
     } else {
       titleEl.textContent = '✅ 접수되었습니다';
       descEl.innerHTML = '대기 취소 처리되었습니다.<br>문의사항은 행정실로 연락해 주세요.';
