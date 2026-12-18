@@ -6,6 +6,7 @@
 <title>대기자 관리 - 강남대성기숙 의대관</title>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
   // ====== Firebase 설정 (index.html과 동일한 프로젝트여야 함) ======
@@ -147,9 +148,44 @@
   .modal .row { display:flex; justify-content:space-between; padding:6px 0; font-size:13px; border-bottom:1px solid #f2f2f2; }
   .modal .row .k { color:#888; }
   .modal .close-x { position:absolute; top:18px; right:20px; cursor:pointer; color:#888; font-size:18px; }
+
+/* ===== 관리자 로그인 ===== */
+body.auth-locked > *:not(#login-overlay):not(script) { display: none !important; }
+#login-overlay {
+  display: none; position: fixed; inset: 0; z-index: 9999; background: #f0f0f0;
+  align-items: center; justify-content: center; padding: 20px;
+}
+body.auth-locked #login-overlay { display: flex; }
+.login-card {
+  background: #fff; border-radius: 10px; padding: 32px 28px; width: 100%; max-width: 360px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.15); border-top: 6px solid #00ADAA;
+}
+.login-card h2 { font-size: 18px; margin-bottom: 4px; color: #202124; }
+.login-card p { font-size: 12.5px; color: #888; margin-bottom: 18px; }
+.login-card input {
+  width: 100%; padding: 10px 12px; border: 1px solid #ddd; border-radius: 6px;
+  font-size: 14px; margin-bottom: 10px; box-sizing: border-box;
+}
+.login-card input:focus { outline: none; border-color: #00ADAA; }
+.login-card button {
+  width: 100%; padding: 11px; border: none; border-radius: 6px; background: #00ADAA;
+  color: #fff; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.login-card button:disabled { background: #ccc; cursor: not-allowed; }
+#login-error { color: #c0392b; font-size: 12.5px; margin-top: 10px; min-height: 16px; }
 </style>
 </head>
-<body>
+<body class="auth-locked">
+<div id="login-overlay">
+  <form class="login-card" id="login-form">
+    <h2>대기자 관리 로그인</h2>
+    <p>관리자 계정으로 로그인해 주세요.</p>
+    <input type="email" id="login-email" placeholder="이메일" autocomplete="username" required>
+    <input type="password" id="login-pw" placeholder="비밀번호" autocomplete="current-password" required>
+    <button type="submit" id="login-btn">로그인</button>
+    <div id="login-error"></div>
+  </form>
+</div>
 <div class="wrap">
   <h1>📋 대기자 관리</h1>
   <div class="subtitle">강남대성기숙 의대관 · 대기자 입소/수업신청 통합 관리</div>
@@ -166,6 +202,7 @@
         <option value="">삭제할 탭 선택</option>
       </select>
     </div>
+    <button class="btn btn-outline" id="btn-logout">로그아웃</button>
   </div>
 
   <div class="view-toggle">
@@ -393,7 +430,7 @@ Good Better Best
   </div>
 </div>
 
-<script>
+<script type="text/plain" id="admin-main-src">
 const Q_LABELS = {
   q3: '국어선택', q1: '국어(독서)', q2: '국어(문학)',
   q6: '수학선택', q4: '수학Ⅰ', q5: '수학Ⅱ', q7: '영어', q8: '탐구'
@@ -1156,6 +1193,53 @@ function renderStats() {
       </tr>`;
   }).join('');
 }
+</script>
+<script>
+// ====== 관리자 인증: 로그인 후에만 본 스크립트(admin-main-src)를 실행 ======
+(function () {
+  const auth = firebase.auth();
+  let started = false;
+
+  function startAdmin() {
+    if (started) return;
+    started = true;
+    const s = document.createElement('script');
+    s.textContent = document.getElementById('admin-main-src').textContent;
+    document.body.appendChild(s);
+  }
+
+  auth.onAuthStateChanged((user) => {
+    if (user) {
+      document.body.classList.remove('auth-locked');
+      startAdmin();
+    } else {
+      if (started) { location.reload(); return; } // 로그아웃 시 화면/구독 초기화
+      document.body.classList.add('auth-locked');
+    }
+  });
+
+  document.getElementById('login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('login-btn');
+    const err = document.getElementById('login-error');
+    err.textContent = '';
+    btn.disabled = true;
+    btn.textContent = '로그인 중…';
+    try {
+      await auth.signInWithEmailAndPassword(
+        document.getElementById('login-email').value.trim(),
+        document.getElementById('login-pw').value
+      );
+    } catch (ex) {
+      err.textContent = '로그인에 실패했습니다. 이메일/비밀번호를 확인해 주세요.';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '로그인';
+    }
+  });
+
+  document.getElementById('btn-logout').addEventListener('click', () => auth.signOut());
+})();
 </script>
 </body>
 </html>
