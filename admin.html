@@ -700,17 +700,43 @@ function copyEnrollList() {
 document.getElementById('btn-copy-list').addEventListener('click', copyEnrollList);
 
 // ====== 대기연장/대기취소/미응답 수험번호만 열 데이터로 복사 ======
-function copyNonEnrollSids() {
+// 복사 전에, 현재 탭(전체 또는 해당 날짜)의 "미응답(응답 없음 + 미확정)" 학생을 일괄 확정 처리한다.
+async function copyNonEnrollSids() {
   const qualifying = currentFilteredList.filter(s => s.status === 'extend' || s.status === 'cancel' || !s.status);
   if (!qualifying.length) {
     alert('복사할 대상이 없습니다.');
     return;
   }
+
+  // 일괄 확정 대상: 응답이 없고 아직 확정 체크되지 않은 학생
+  const lockTargets = qualifying.filter(s => !s.status && !s.statusLocked);
+  if (lockTargets.length) {
+    let scope = '전체';
+    if (currentTab !== '__all__') {
+      const b = allBatches.find(x => x.id === currentTab);
+      scope = b ? batchLabel(b) : '선택한 탭';
+    }
+    const ok = confirm(`"${scope}" 미응답 ${lockTargets.length}건에 대해 확정 처리하시겠습니까?\n\n[확인] = 네 (확정 체크 후 복사)\n[취소] = 아니요 (아무것도 하지 않음)`);
+    if (!ok) return;
+    try {
+      for (let i = 0; i < lockTargets.length; i += 400) {
+        const batch = db.batch();
+        lockTargets.slice(i, i + 400).forEach(s => {
+          batch.set(db.collection('waitlist_students').doc(s._id), { statusLocked: true }, { merge: true });
+        });
+        await batch.commit();
+      }
+    } catch (e) {
+      alert('확정 처리 실패: ' + e.message + '\n(복사는 진행하지 않았습니다)');
+      return;
+    }
+  }
+
   const text = qualifying.map(s => s.sid || '').join('\r\n');
   navigator.clipboard.writeText(text).then(() => {
-    alert(`복사되었습니다. (${qualifying.length}명)`);
+    alert(`${lockTargets.length ? `미응답 ${lockTargets.length}건 확정 처리 후 ` : ''}복사되었습니다. (${qualifying.length}명)`);
   }).catch(() => {
-    alert('복사에 실패했습니다.');
+    alert(`${lockTargets.length ? `미응답 ${lockTargets.length}건은 확정 처리되었으나, ` : ''}복사에 실패했습니다.`);
   });
 }
 document.getElementById('btn-copy-noshow').addEventListener('click', copyNonEnrollSids);
