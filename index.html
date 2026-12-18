@@ -1329,7 +1329,14 @@ function showDone(status, locked) {
   document.getElementById('jaseup-banner').style.display = 'none';
   const titleEl = document.getElementById('done-title');
   const descEl = document.getElementById('done-desc');
-  if (locked) {
+  if (locked && !status) {
+    // 응답 없이 관리자가 확정(마감) 처리한 경우
+    titleEl.textContent = '⏰ 응답 접수가 마감되었습니다';
+    descEl.innerHTML = '응답 기간이 종료되어 더 이상 응답하실 수 없습니다.<br>문의사항이 있으신 경우 행정실로 연락해 주세요.' +
+      '<div class="done-divider"></div>' +
+      '<div class="done-contact-name" style="text-align:center;">강남대성기숙 의대관</div>' +
+      '<div class="done-contact-phone" style="text-align:center;">031-8010-0010</div>';
+  } else if (locked) {
     titleEl.textContent = '✅ 확정된 응답입니다';
     const label = STATUS_DONE_LABEL[status] || '응답';
     descEl.innerHTML = `${label} 내용으로 확정되어 더 이상 변경하실 수 없습니다.<br>변경이 필요한 경우 행정실에 문의해 주세요.`;
