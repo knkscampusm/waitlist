@@ -515,6 +515,23 @@
     </div>
   </div>
 
+  <!-- 섹션 single: 1인실 대기 신청 여부 (윈터스쿨 + 1인실 옵션 켜진 경우에만 사용) -->
+  <div class="section-wrap" id="section-single">
+    <div class="section-title-bar">🛏️ 1인실 대기 신청</div>
+    <div class="card">
+      <div class="question-label">1인실 대기 신청 여부를 선택해 주세요 <span class="required">*</span></div>
+      <ul class="options-list" id="single-options">
+        <li class="option-item"><input type="radio" name="single" id="single_yes" value="yes"><label for="single_yes">1인실 대기를 신청합니다.</label></li>
+        <li class="option-item"><input type="radio" name="single" id="single_no" value="no"><label for="single_no">1인실 대기를 신청하지 않습니다.</label></li>
+      </ul>
+      <div class="error-msg" id="err-single">1인실 대기 신청 여부를 선택해 주세요.</div>
+    </div>
+    <div class="section-nav">
+      <button type="button" class="btn-prev" id="btn-prev-single">← 이전</button>
+      <button type="button" id="btn-submit-single" class="btn-next">제출</button>
+    </div>
+  </div>
+
   <!-- 섹션 classchoice: 필수 수업 신청 여부 -->
   <div class="section-wrap" id="section-classchoice">
     <div class="section-title-bar">📚 필수 수업 신청</div>
@@ -1009,15 +1026,19 @@ function goPrev(sectionIdx) {
   showSectionById(String(sectionIdx - 1));
 }
 
+function updateProgressUI(id) {
+  const idx = flowOrder.indexOf(id);
+  const pct = ((idx + 1) / flowOrder.length) * 100;
+  document.getElementById('progress-fill').style.width = pct + '%';
+  const labelMap = { '0': '입소희망여부', 'date': '입소 희망일', 'single': '1인실 대기 신청', 'classchoice': '필수 수업 신청', '1': '국어', '2': '수학', '3': '영어', '4': '탐구' };
+  document.getElementById('progress-label').textContent = `${idx + 1} / ${flowOrder.length} — ${labelMap[id]}`;
+}
+
 function showSectionById(id) {
   document.querySelectorAll('.section-wrap').forEach(el => el.classList.remove('active'));
   document.getElementById('section-' + id).classList.add('active');
   currentSection = id;
-  const idx = flowOrder.indexOf(id);
-  const pct = ((idx + 1) / flowOrder.length) * 100;
-  document.getElementById('progress-fill').style.width = pct + '%';
-  const labelMap = { '0': '입소희망여부', 'date': '입소 희망일', 'classchoice': '필수 수업 신청', '1': '국어', '2': '수학', '3': '영어', '4': '탐구' };
-  document.getElementById('progress-label').textContent = `${idx + 1} / ${flowOrder.length} — ${labelMap[id]}`;
+  updateProgressUI(id);
   document.getElementById('jaseup-banner').style.display = (['1', '2', '3', '4'].includes(id) && isFullScholarship) ? '' : 'none';
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -1284,23 +1305,26 @@ document.getElementById('main-form').addEventListener('submit', async (e) => {
   db.collection('waitlist_students').doc(studentId).set(payload, { merge: true }).catch(() => {});
 });
 
-async function submitWinterEnroll() {
+async function submitWinterEnroll(singleRoomWait) {
   const studentId = document.getElementById('student-id').value.trim();
   const studentName = document.getElementById('student-name').value.trim();
   const fixedDate = noticeConfig.winterSchoolMoveInDate || '';
   showDone('enroll');
   const notif = buildStatusNotifyPrefix('enroll', fixedDate);
   if (notif.send) {
-    notifyJandi(`${notif.prefix}${studentName}(${studentId}) - 입소 희망 (윈터스쿨, 희망일: ${fixedDate || '-'})`);
+    const singleText = singleRoomWait === null || singleRoomWait === undefined ? '' : (singleRoomWait ? ' / 1인실 대기 신청' : ' / 1인실 대기 미신청');
+    notifyJandi(`${notif.prefix}${studentName}(${studentId}) - 입소 희망 (윈터스쿨, 희망일: ${fixedDate || '-'}${singleText})`);
   }
   try {
     const historyEntry = { status: 'enroll', desiredDate: fixedDate || null, submittedAt: new Date().toISOString() };
-    await db.collection('waitlist_students').doc(studentId).set({
+    const winterPayload = {
       status: 'enroll',
       desiredDate: fixedDate,
       statusSubmittedAt: firebase.firestore.FieldValue.serverTimestamp(),
       statusHistory: firebase.firestore.FieldValue.arrayUnion(historyEntry),
-    }, { merge: true });
+    };
+    if (singleRoomWait === true || singleRoomWait === false) winterPayload.singleRoomWait = singleRoomWait;
+    await db.collection('waitlist_students').doc(studentId).set(winterPayload, { merge: true });
   } catch (err) { /* 화면은 이미 완료 표시됨 */ }
 }
 
@@ -1480,10 +1504,31 @@ function renderStatusOptions() {
       const radio = li.querySelector('input');
       radio.checked = true;
       document.getElementById('err-status').style.display = 'none';
+      updateStatusBtnLabel();
     });
     ul.appendChild(li);
   });
-  document.getElementById('btn-next-status').textContent = noticeConfig.winterSchoolEnabled ? '제출' : '다음';
+  if (noticeConfig.winterSchoolEnabled) {
+    flowOrder = singleRoomOn() ? ['0', 'single'] : ['0'];
+    updateProgressUI('0');
+    if (flowOrder.length === 1) { // 단계가 1개뿐이면 진행률 표시 숨김
+      document.querySelectorAll('.progress-label, .progress-bar-wrap').forEach(el => el.style.display = 'none');
+    }
+  }
+  updateStatusBtnLabel();
+}
+
+function singleRoomOn() {
+  return !!(noticeConfig.winterSchoolEnabled && noticeConfig.singleRoomEnabled);
+}
+
+// 첫 화면 버튼 라벨: 일반=다음 / 윈터스쿨=제출 / 윈터스쿨+1인실=입소는 다음, 취소는 제출
+function updateStatusBtnLabel() {
+  const btn = document.getElementById('btn-next-status');
+  if (!noticeConfig.winterSchoolEnabled) { btn.textContent = '다음'; return; }
+  if (!singleRoomOn()) { btn.textContent = '제출'; return; }
+  const checked = document.querySelector('input[name="status"]:checked');
+  btn.textContent = (checked && checked.value === 'cancel') ? '제출' : '다음';
 }
 
 // ====== Firestore에서 학생/안내문 정보 로드 후 초기화 ======
@@ -1598,7 +1643,12 @@ document.getElementById('btn-next-status').addEventListener('click', () => {
   waitlistStatus = checked.value;
   if (waitlistStatus === 'enroll') {
     if (noticeConfig.winterSchoolEnabled) {
-      submitWinterEnroll();
+      if (singleRoomOn()) {
+        flowOrder = ['0', 'single'];
+        showSectionById('single');
+      } else {
+        submitWinterEnroll(null);
+      }
       return;
     }
     flowOrder = ['0', 'date', 'classchoice', '1', '2', '3', '4'];
@@ -1681,6 +1731,24 @@ function showDeferred() {
 }
 
 document.getElementById('btn-prev-date').addEventListener('click', () => showSectionById('0'));
+
+// ====== 윈터스쿨: 1인실 대기 신청 단계 ======
+document.querySelectorAll('#single-options .option-item').forEach(li => {
+  li.addEventListener('click', () => {
+    li.querySelector('input').checked = true;
+    document.getElementById('err-single').style.display = 'none';
+  });
+});
+document.getElementById('btn-prev-single').addEventListener('click', () => showSectionById('0'));
+document.getElementById('btn-submit-single').addEventListener('click', () => {
+  const checked = document.querySelector('input[name="single"]:checked');
+  if (!checked) {
+    document.getElementById('err-single').style.display = 'block';
+    return;
+  }
+  document.getElementById('err-single').style.display = 'none';
+  submitWinterEnroll(checked.value === 'yes');
+});
 document.getElementById('btn-next-1').addEventListener('click', () => goNext(1));
 document.getElementById('btn-prev-1').addEventListener('click', () => showSectionById('classchoice'));
 document.getElementById('btn-next-2').addEventListener('click', () => goNext(2));
