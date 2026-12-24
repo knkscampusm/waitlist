@@ -314,12 +314,17 @@ body.auth-locked #login-overlay { display: flex; }
         <input type="checkbox" id="cfg-winter-enabled" style="width:16px;height:16px;cursor:pointer;">
         ❄️ 윈터스쿨 모드
       </label>
-      <div style="display:flex;align-items:center;gap:8px;margin-top:8px;">
+      <div style="display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap;">
         <span style="font-size:13px;color:#555;">입소일</span>
         <input type="date" id="cfg-winter-date" style="max-width:200px;">
+        <label id="row-single-enabled" style="display:flex;align-items:center;gap:6px;font-size:13px;color:#00706E;font-weight:600;cursor:pointer;margin-left:12px;">
+          <input type="checkbox" id="cfg-single-enabled" style="width:15px;height:15px;cursor:pointer;">
+          1인실 대기 신청 여부
+        </label>
       </div>
       <div style="font-size:11.5px;color:#888;margin-top:8px;line-height:1.5;">
-        체크하면 학생 화면에서 입소희망일 선택과 필수 수업 신청 단계가 생략되고, "대기 연장" 선택지도 숨겨집니다 (입소/대기취소 2개만 표시). 입소일은 위 날짜로 고정됩니다.
+        체크하면 학생 화면에서 입소희망일 선택과 필수 수업 신청 단계가 생략되고, "대기 연장" 선택지도 숨겨집니다 (입소/대기취소 2개만 표시). 입소일은 위 날짜로 고정됩니다.<br>
+        "1인실 대기 신청 여부"를 체크하면, 입소 희망을 선택한 학생에게 다음 단계로 1인실 대기 신청 질문이 추가됩니다 (1/2). 윈터스쿨 모드에서만 적용됩니다.
       </div>
     </div>
     <div class="field-row" id="row-enroll-range">
@@ -482,6 +487,7 @@ async function loadConfig() {
       if (d.deadlineNote) document.getElementById('cfg-deadline').value = d.deadlineNote;
       if (d.smsContent) document.getElementById('cfg-sms-content').value = d.smsContent;
       document.getElementById('cfg-winter-enabled').checked = !!d.winterSchoolEnabled;
+      document.getElementById('cfg-single-enabled').checked = !!d.singleRoomEnabled;
       if (d.winterSchoolMoveInDate) document.getElementById('cfg-winter-date').value = d.winterSchoolMoveInDate;
       applyWinterModeUI();
     }
@@ -500,6 +506,8 @@ function applyWinterModeUI() {
     document.getElementById(id).style.opacity = on ? '0.45' : '1';
   });
   document.getElementById('cfg-winter-date').disabled = !on;
+  document.getElementById('cfg-single-enabled').disabled = !on;
+  document.getElementById('row-single-enabled').style.opacity = on ? '1' : '0.45';
 }
 document.getElementById('cfg-winter-enabled').addEventListener('change', applyWinterModeUI);
 applyWinterModeUI();
@@ -534,6 +542,7 @@ document.getElementById('btn-save-config').addEventListener('click', async () =>
     deadlineNote: document.getElementById('cfg-deadline').value,
     winterSchoolEnabled: document.getElementById('cfg-winter-enabled').checked,
     winterSchoolMoveInDate: document.getElementById('cfg-winter-date').value,
+    singleRoomEnabled: document.getElementById('cfg-single-enabled').checked,
     updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
   };
   try {
@@ -1026,7 +1035,7 @@ function renderTable() {
     const historyChain = buildStatusHistoryChain(s);
     const statusCell = `
       <div style="display:flex;align-items:center;">
-        ${statusBadge}${s.status === 'enroll' && s.desiredDate ? `<span style="font-size:12px;color:#555;margin-left:8px;">${s.desiredDate}</span>` : ''}${statusLockCb}
+        ${statusBadge}${s.status === 'enroll' && s.desiredDate ? `<span style="font-size:12px;color:#555;margin-left:8px;">${s.desiredDate}</span>` : ''}${s.status === 'enroll' && s.singleRoomWait === true ? `<span style="font-size:11px;font-weight:600;color:#00706E;background:#E0F5F4;border-radius:10px;padding:2px 8px;margin-left:6px;white-space:nowrap;">1인실</span>` : ''}${statusLockCb}
       </div>
       ${historyChain ? `<div style="font-size:11px;color:#999;margin-top:2px;">${historyChain}</div>` : ''}`;
     const classCell = `<div style="display:flex;align-items:center;">${classBadge}${classLockCb}</div>`;
@@ -1107,7 +1116,9 @@ function openInfoModal(id) {
     ['비고', s.remark || '-'],
     ['갱신일', s.renewalDate || '-'],
     ['입소희망일', s.desiredDateExcel || '-'],
-  ].map(([k, v]) => `<div class="row"><span class="k">${k}</span><span>${v}</span></div>`).join('');
+  ].concat(s.status === 'enroll' && typeof s.singleRoomWait === 'boolean'
+    ? [['1인실 대기', s.singleRoomWait ? '신청' : '미신청']] : []
+  ).map(([k, v]) => `<div class="row"><span class="k">${k}</span><span>${v}</span></div>`).join('');
   document.getElementById('modal-info-body').innerHTML = rows;
   openModal('modal-info');
 }
